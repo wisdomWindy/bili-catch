@@ -53,7 +53,7 @@ use crate::{
             },
             processing::{apply_punctuation_preference, merge_segments},
             scheduler::{effective_capacity, FairPendingQueue},
-            fusion::{fuse, Candidate},
+            fusion::{fuse, ocr_candidate_is_credible, Candidate},
             TranscriptionManager,
         },
     },
@@ -1015,7 +1015,9 @@ impl TranscriptionRuntime {
                 .ocr_candidate(&source_for_ocr, &task, &preprocessor, control.clone())
                 .await
             {
-                if !candidate.segments.is_empty() {
+                // 硬字幕 OCR 会把水印/刻度线误认成字幕（置信度极低）。
+                // 这类候选没有资格参与融合，否则它会按信源优先级把 ASR 顶掉。
+                if ocr_candidate_is_credible(&candidate) {
                     candidates.push(candidate);
                 }
             }

@@ -5,6 +5,31 @@ const MATCH_SIMILARITY: f32 = 0.85;
 const CONFLICT_CONFIDENCE: f32 = 0.4;
 const CONFLICT_RATIO_LIMIT: f32 = 0.15;
 
+/// 硬字幕 OCR 候选进入融合的最低平均置信度（spec FR-4）。
+///
+/// OCR 只在画面下 45% 区域找「文字带」，水印、进度条、刻度线这类一直存在的
+/// 高对比装饰也会被当成字幕。这类误识别的平均置信度通常极低（实测约 0.0002），
+/// 但因为 OCR 的信源优先级高于 ASR，一旦进融合就会把正确的 ASR 文本压成
+/// alternates，最终全文变成一堆「长文」「长文/-5」之类的碎片。
+pub const MIN_OCR_AVERAGE_CONFIDENCE: f32 = 0.5;
+
+/// OCR 候选是否可信到可以参与融合。非 OCR 候选不设门槛。
+pub fn ocr_candidate_is_credible(candidate: &Candidate) -> bool {
+    if candidate.origin != TranscriptOrigin::HardSubtitleOcr {
+        return true;
+    }
+    let mut count = 0_usize;
+    let mut sum = 0_f32;
+    for segment in &candidate.segments {
+        if segment.text.trim().is_empty() {
+            continue;
+        }
+        count += 1;
+        sum += segment.confidence.unwrap_or(0.0).clamp(0.0, 1.0);
+    }
+    count > 0 && sum / count as f32 >= MIN_OCR_AVERAGE_CONFIDENCE
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Candidate {
     pub origin: TranscriptOrigin,
@@ -162,7 +187,7 @@ fn levenshtein(left: &[char], right: &[char]) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{fuse, similarity, Candidate};
+    use super::{fuse, ocr_candidate_is_credible, similarity, Candidate};
     use crate::models::{TranscriptOrigin, TranscriptSegment};
 
     fn segment(index: u32, start: u64, end: u64, text: &str) -> TranscriptSegment {
@@ -236,5 +261,44 @@ mod tests {
     fn similarity_ignores_punctuation_and_whitespace() {
         assert!(similarity("你好，世界！", "你好世界") > 0.95);
         assert!(similarity("abc", "xyz") < 0.2);
+    }
+
+    #[test]
+    fn garbage_ocr_candidate_is_rejected_by_average_confidence() {
+        let mut segments = vec![segment(0, 0, 2_000, "长文")];
+        segments[0].confidence = Some(0.4);
+        let mut junk = segment(1, 2_000, 4_000, "该在样规");
+        junk.confidence = Some(0.000_198);
+        segments.push(junk);
+        let candidate = Candidate {
+            origin: TranscriptOrigin::HardSubtitleOcr,
+            segments,
+        };
+
+        assert!(!ocr_candidate_is_credible(&candidate));
+    }
+
+    #[test]
+    fn credible_ocr_candidate_and_other_origins_pass() {
+        let mut good = segment(0, 0, 2_000, "今天我们来聊聊 Rust");
+        good.confidence = Some(0.88);
+        let candidate = Candidate {
+            origin: TranscriptOrigin::HardSubtitleOcr,
+            segments: vec![good],
+        };
+        assert!(ocr_candidate_is_credible(&candidate));
+
+        // ASR 置信度可能缺失，不能因此被拒
+        let asr = Candidate {
+            origin: TranscriptOrigin::Asr,
+            segments: vec![segment(0, 0, 1_000, "文本")],
+        };
+        assert!(ocr_candidate_is_credible(&asr));
+
+        // 空 OCR 候选同样不可信
+        assert!(!ocr_candidate_is_credible(&Candidate {
+            origin: TranscriptOrigin::HardSubtitleOcr,
+            segments: Vec::new(),
+        }));
     }
 }

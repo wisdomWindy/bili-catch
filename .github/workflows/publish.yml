@@ -84,6 +84,7 @@ jobs:
           release_base="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG"
           cat > "$RUNNER_TEMP/release-body.md" <<BODY
           Changes:
+          - Fixes garbled transcription results (repeated fragments like "长文", "长文/-5"): hard-subtitle OCR can misread watermarks, rulers and corner labels as subtitles, and those low-confidence OCR candidates used to outrank and replace the real ASR text during fusion. An OCR candidate now has to reach an average confidence of 0.5 before it is allowed into the fusion, so junk OCR is discarded and the FireRedASR2 AED / Qwen3 ASR transcript is kept.
           - Fixes the "audio unavailable" dead end on the first parse: Bilibili occasionally returns a DASH payload with video but no audio streams, so the parser now retries the playurl up to three times before accepting it, and the download page explains that parsing again usually restores the audio.
           - Audio availability no longer depends on the reported bitrate: a stream with bandwidth=0 still exposes M4A/MP3/WAV instead of collapsing the format list to "no available options".
           - Adds WAV output for audio-only downloads: uncompressed PCM keeps the source sample rate, uses 24-bit for Hi-Res lossless sources and 16-bit otherwise, and never re-encodes. It is lossless only when the video ships a Hi-Res FLAC track; converting a lossy AAC source to WAV keeps the same quality at about 10x the file size.
