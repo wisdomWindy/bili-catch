@@ -84,6 +84,8 @@ jobs:
           release_base="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG"
           cat > "$RUNNER_TEMP/release-body.md" <<BODY
           Changes:
+          - Fixes v0.4.4's OCR fix being masked by the transcription cache: re-running the same file with the same model/language reused the old cached result (`cacheReused: true`), so the garbage "长文" transcript was returned unchanged. The cache fingerprint now includes the transcription pipeline version (bumped to 3), so after upgrading the same file is actually re-transcribed and the low-confidence OCR candidate is discarded.
+          - Adds tests for the cache fingerprint: pipeline version, model, language and punctuation all change the fingerprint.
           - Fixes garbled transcription results (repeated fragments like "长文", "长文/-5"): hard-subtitle OCR can misread watermarks, rulers and corner labels as subtitles, and those low-confidence OCR candidates used to outrank and replace the real ASR text during fusion. An OCR candidate now has to reach an average confidence of 0.5 before it is allowed into the fusion, so junk OCR is discarded and the FireRedASR2 AED / Qwen3 ASR transcript is kept.
           - Fixes the "audio unavailable" dead end on the first parse: Bilibili occasionally returns a DASH payload with video but no audio streams, so the parser now retries the playurl up to three times before accepting it, and the download page explains that parsing again usually restores the audio.
           - Audio availability no longer depends on the reported bitrate: a stream with bandwidth=0 still exposes M4A/MP3/WAV instead of collapsing the format list to "no available options".

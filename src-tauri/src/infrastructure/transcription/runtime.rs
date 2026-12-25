@@ -45,7 +45,7 @@ use crate::{
         settings::SettingsManager,
         tasks::{DownloadCompletionSink, TaskManager},
         transcription::{
-            cache::source_fingerprint,
+            cache::{source_fingerprint, PIPELINE_VERSION},
             export::{choose_export_path, render_transcript, write_export_atomic},
             ports::{
                 SubtitleLookup, SubtitleProvider, Transcriber, TranscriberOutput,
@@ -1033,7 +1033,7 @@ impl TranscriptionRuntime {
             low_confidence_count: stats.low_confidence_count,
             review_recommended: stats.review_recommended,
             engine: engine_name(task.options.model_id).into(),
-            model_version: "2".into(),
+            model_version: PIPELINE_VERSION.into(),
             ..PipelineReport::default()
         };
         self.complete_recognition(
